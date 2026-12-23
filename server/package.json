@@ -8,7 +8,8 @@
     "dev": "nodemon server.js",
     "seed": "node seed.js",
     "seed:demo": "node scripts/seedDemoOrders.js",
-    "test:socket": "node scripts/socketTest.js"
+    "test:socket": "node scripts/socketTest.js",
+    "simulate:agent": "node scripts/simulateAgent.js"
   },
   "keywords": [],
   "author": "",

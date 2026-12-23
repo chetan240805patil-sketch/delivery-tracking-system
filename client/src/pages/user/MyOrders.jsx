@@ -1,6 +1,7 @@
 // Lists a user's orders with filters, pagination, and socket refreshes.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import api, { getErrorMessage } from '../../api/axios.js';
 import Button from '../../components/Button.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
@@ -18,7 +19,11 @@ function MyOrders() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [trackCode, setTrackCode] = useState('');
+  const [trackError, setTrackError] = useState('');
+  const [trackLoading, setTrackLoading] = useState(false);
   const refreshTimer = useRef(null);
+  const navigate = useNavigate();
   const { socket } = useSocket();
   const { orders, total, totalPages, loading, error, refresh } = useOrders({
     status,
@@ -48,6 +53,35 @@ function MyOrders() {
     };
   }, [scheduleRefresh, socket]);
 
+  async function trackOrder(event) {
+    event.preventDefault();
+    const orderCode = trackCode.trim();
+    if (!orderCode) {
+      setTrackError('Enter an order code to track.');
+      return;
+    }
+
+    setTrackLoading(true);
+    setTrackError('');
+    try {
+      const response = await api.get('/api/orders', {
+        params: { search: orderCode, page: 1, limit: 10 },
+      });
+      const match = (response.data.orders || []).find(
+        (order) => order.orderId?.toLowerCase() === orderCode.toLowerCase(),
+      );
+      if (!match) {
+        setTrackError('Order not found');
+      } else {
+        navigate(`/orders/${match._id}`);
+      }
+    } catch (requestError) {
+      setTrackError(getErrorMessage(requestError));
+    } finally {
+      setTrackLoading(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -61,6 +95,23 @@ function MyOrders() {
           <Link to="/orders/new" className="inline-flex min-h-11 items-center rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700">New Order</Link>
         </div>
       </div>
+
+      <form onSubmit={trackOrder} className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4 sm:p-5">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <Input
+            id="track-order-code"
+            label="Track an order"
+            value={trackCode}
+            onChange={(event) => {
+              setTrackCode(event.target.value);
+              setTrackError('');
+            }}
+            placeholder="Enter an order code, e.g. ORD-000001"
+          />
+          <Button type="submit" loading={trackLoading}>Track order</Button>
+        </div>
+        {trackError && <p className="mt-2 text-sm text-red-700" role="alert">{trackError}</p>}
+      </form>
 
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-[minmax(0,1fr)_14rem]">
         <Input

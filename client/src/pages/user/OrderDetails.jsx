@@ -1,5 +1,5 @@
-// Shows an order, its status timeline, cancellation, and customer rating.
-import { useCallback, useEffect, useState } from 'react';
+// Shows an order, live tracking, its timeline, cancellation, and customer rating.
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import api, { getErrorMessage } from '../../api/axios.js';
 import Button from '../../components/Button.jsx';
@@ -10,69 +10,48 @@ import Spinner from '../../components/Spinner.jsx';
 import StarRating from '../../components/StarRating.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import StatusTimeline from '../../components/StatusTimeline.jsx';
-import { useSocket } from '../../hooks/useSocket.js';
+import TrackingMap from '../../components/TrackingMap.jsx';
+import useLiveTracking from '../../hooks/useLiveTracking.js';
 import { useToast } from '../../hooks/useToast.js';
+import { haversineKm } from '../../utils/geo.js';
 import { formatDate } from '../../utils/format.js';
 
 function OrderDetails() {
   const { id } = useParams();
-  const { socket } = useSocket();
   const { showToast } = useToast();
-  const [order, setOrder] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const {
+    order,
+    history,
+    agentPosition,
+    trail,
+    lastUpdate,
+    status,
+    connection,
+    loading,
+    error,
+    refetch,
+  } = useLiveTracking(id);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelLoading, setCancelLoading] = useState(false);
   const [selectedRating, setSelectedRating] = useState(0);
   const [ratingLoading, setRatingLoading] = useState(false);
-
-  const loadOrder = useCallback(async () => {
-    try {
-      const [orderResponse, historyResponse] = await Promise.all([
-        api.get(`/api/orders/${id}`),
-        api.get(`/api/orders/${id}/history`),
-      ]);
-      setOrder(orderResponse.data.order);
-      setHistory(historyResponse.data.history || []);
-      setError('');
-    } catch (requestError) {
-      const status = requestError.response?.status;
-      if (status === 403 || status === 404) {
-        setError("We couldn't find this order, or you don't have permission to view it.");
-      } else {
-        setError(getErrorMessage(requestError));
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
+  const [clock, setClock] = useState(Date.now());
+  const [deliveryCelebration, setDeliveryCelebration] = useState(false);
+  const previousStatus = useRef(null);
 
   useEffect(() => {
-    setLoading(true);
-    loadOrder();
-  }, [loadOrder]);
+    const timer = window.setInterval(() => setClock(Date.now()), 5000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
-    if (!socket) return undefined;
-
-    function handleOrderStatus(update) {
-      if (update?.orderId === id) loadOrder();
+    if (status === 'DELIVERED' && previousStatus.current && previousStatus.current !== 'DELIVERED') {
+      setDeliveryCelebration(true);
+      showToast('Your order has been delivered!', 'success');
     }
-
-    socket.on('order:status', handleOrderStatus);
-    socket.emit('order:join', { orderId: id }, (acknowledgement) => {
-      if (acknowledgement?.success === false) {
-        showToast(acknowledgement.message || 'Could not join live order updates.', 'error');
-      }
-    });
-
-    return () => {
-      socket.off('order:status', handleOrderStatus);
-      socket.emit('order:leave', { orderId: id });
-    };
-  }, [id, loadOrder, showToast, socket]);
+    previousStatus.current = status;
+  }, [showToast, status]);
 
   async function cancelOrder(event) {
     event.preventDefault();
@@ -80,12 +59,11 @@ function OrderDetails() {
     try {
       const payload = {};
       if (cancelReason.trim()) payload.reason = cancelReason.trim();
-      const response = await api.patch(`/api/orders/${id}/cancel`, payload);
-      setOrder(response.data.order);
+      await api.patch(`/api/orders/${id}/cancel`, payload);
       setCancelOpen(false);
       setCancelReason('');
       showToast('Order cancelled.', 'success');
-      loadOrder();
+      await refetch();
     } catch (requestError) {
       showToast(getErrorMessage(requestError), 'error');
     } finally {
@@ -97,9 +75,9 @@ function OrderDetails() {
     if (!selectedRating) return;
     setRatingLoading(true);
     try {
-      const response = await api.patch(`/api/orders/${id}/rate`, { rating: selectedRating });
-      setOrder(response.data.order);
+      await api.patch(`/api/orders/${id}/rate`, { rating: selectedRating });
       showToast('Thank you for rating this delivery.', 'success');
+      await refetch();
     } catch (requestError) {
       showToast(getErrorMessage(requestError), 'error');
     } finally {
@@ -111,10 +89,13 @@ function OrderDetails() {
     return <div className="grid min-h-64 place-items-center"><Spinner label="Loading order details" /></div>;
   }
 
-  if (error || !order) {
+  if (!order) {
     return (
       <div className="mx-auto max-w-2xl space-y-4">
-        <ErrorMessage message={error || "We couldn't find this order."} />
+        <ErrorMessage
+          message={error || "We couldn't find this order."}
+        />
+        <Button variant="secondary" onClick={refetch}>Retry</Button>
         <Link to="/orders" className="inline-flex min-h-11 items-center rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">
           Back to my orders
         </Link>
@@ -122,17 +103,41 @@ function OrderDetails() {
     );
   }
 
-  const canCancel = ['PLACED', 'ASSIGNED'].includes(order.status);
+  const currentStatus = status || order.status;
+  const canCancel = ['PLACED', 'ASSIGNED'].includes(currentStatus);
   const packageDetails = typeof order.packageDetails === 'string' ? order.packageDetails : '';
+  const isFinished = ['DELIVERED', 'CANCELLED'].includes(currentStatus);
+  const lastUpdateTime = lastUpdate ? new Date(lastUpdate).getTime() : NaN;
+  const secondsSinceUpdate = Number.isFinite(lastUpdateTime)
+    ? Math.max(0, Math.floor((clock - lastUpdateTime) / 1000))
+    : null;
+  const remainingKm = haversineKm(agentPosition, order.drop);
+  const connectionDisplay = {
+    live: { label: 'Live', color: 'bg-emerald-500' },
+    reconnecting: { label: 'Reconnecting...', color: 'bg-amber-500' },
+    offline: { label: 'Not tracking', color: 'bg-slate-400' },
+  }[connection];
+  const hasMapCoordinates = Number.isFinite(order.pickup?.lat)
+    && Number.isFinite(order.pickup?.lng)
+    && Number.isFinite(order.drop?.lat)
+    && Number.isFinite(order.drop?.lng);
+  const staleLocation = currentStatus === 'IN_TRANSIT'
+    && (secondsSinceUpdate === null || secondsSinceUpdate >= 60);
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="space-y-3">
+          <ErrorMessage message={error} />
+          <Button variant="secondary" onClick={refetch}>Retry tracking data</Button>
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link to="/orders" className="text-sm font-semibold text-blue-700 hover:text-blue-800">← My Orders</Link>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">{order.orderId}</h1>
-            <StatusBadge status={order.status} />
+            <StatusBadge status={currentStatus} />
           </div>
         </div>
         {canCancel && <Button variant="secondary" onClick={() => setCancelOpen(true)}>Cancel order</Button>}
@@ -180,18 +185,92 @@ function OrderDetails() {
       </Card>
 
       <Card className="p-4 sm:p-6">
-        <h2 className="text-lg font-bold text-slate-900">Live tracking</h2>
-        <p className="mt-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-600">
-          Coming in the next phase
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-slate-900">Live tracking</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <StatusBadge status={currentStatus} />
+            <span className="inline-flex items-center gap-2 text-sm font-medium text-slate-700" role="status">
+              <span className={`size-2.5 rounded-full ${connectionDisplay.color}`} aria-hidden="true" />
+              {connectionDisplay.label}
+            </span>
+          </div>
+        </div>
+        {deliveryCelebration && currentStatus === 'DELIVERED' && (
+          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
+            Delivered successfully. Thank you for choosing ParcelFlow!
+          </div>
+        )}
+        {currentStatus === 'PLACED' || currentStatus === 'ASSIGNED' ? (
+          <p className="mt-4 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-800">
+            Tracking starts when the agent picks up your order.
+          </p>
+        ) : null}
+        {isFinished && (
+          <p className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-700">
+            {currentStatus === 'DELIVERED'
+              ? `Delivery completed${order.deliveredAt ? ` at ${formatDate(order.deliveredAt)}` : ''}.`
+              : 'This order was cancelled. The map shows the latest available route trail.'}
+          </p>
+        )}
+        {staleLocation && (
+          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+            Waiting for the agent&apos;s location...
+          </p>
+        )}
+        <div className="mt-4">
+          {hasMapCoordinates ? (
+            <TrackingMap
+              pickup={order.pickup}
+              drop={order.drop}
+              agentPosition={agentPosition}
+              trail={trail}
+              status={currentStatus}
+            />
+          ) : (
+            <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-600">
+              Map coordinates are not available for this order yet.
+            </p>
+          )}
+        </div>
+        <div className="mt-5 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Delivery agent</p>
+            {order.agent ? (
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-800">
+                <span>{order.agent.name}</span>
+                {order.agent.phone && <a className="font-semibold text-blue-700 hover:underline" href={`tel:${order.agent.phone}`}>Call</a>}
+              </div>
+            ) : <p className="mt-1 text-sm text-slate-500">Waiting for an agent to be assigned</p>}
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Estimated delivery</p>
+            <p className="mt-1 text-sm text-slate-800">{formatDate(order.estimatedDelivery)}</p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Last location update</p>
+            <p className="mt-1 text-sm text-slate-800">
+              {secondsSinceUpdate === null ? 'No location update yet.' : `Last updated ${secondsSinceUpdate} seconds ago`}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Approximate distance to drop-off</p>
+            <p className="mt-1 text-sm text-slate-800">
+              {remainingKm === null
+                ? "Waiting for the agent's location"
+                : remainingKm < 1
+                  ? `${Math.round(remainingKm * 1000)} m`
+                  : `${remainingKm.toFixed(1)} km`}
+            </p>
+          </div>
+        </div>
       </Card>
 
       <Card className="p-4 sm:p-6">
         <h2 className="mb-5 text-lg font-bold text-slate-900">Status timeline</h2>
-        <StatusTimeline entries={history} currentStatus={order.status} />
+        <StatusTimeline entries={history} currentStatus={currentStatus} />
       </Card>
 
-      {order.status === 'DELIVERED' && (
+      {currentStatus === 'DELIVERED' && (
         <Card className="p-4 sm:p-6">
           <h2 className="text-lg font-bold text-slate-900">Rate your delivery</h2>
           {order.rating ? (
