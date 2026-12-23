@@ -12,9 +12,10 @@ import AdminReportsPage from './pages/admin/AdminReportsPage.jsx';
 import AdminUsersPage from './pages/admin/AdminUsersPage.jsx';
 import AgentDeliveriesPage from './pages/agent/AgentDeliveriesPage.jsx';
 import AgentDeliveryDetailPage from './pages/agent/AgentDeliveryDetailPage.jsx';
-import UserNewOrderPage from './pages/user/UserNewOrderPage.jsx';
-import UserOrderDetailPage from './pages/user/UserOrderDetailPage.jsx';
-import UserOrdersPage from './pages/user/UserOrdersPage.jsx';
+import NewOrder from './pages/user/NewOrder.jsx';
+import OrderDetails from './pages/user/OrderDetails.jsx';
+import OrderHistory from './pages/user/OrderHistory.jsx';
+import MyOrders from './pages/user/MyOrders.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import { useAuth } from './hooks/useAuth.js';
 import { getHomePath } from './utils/routes.js';
@@ -42,9 +43,10 @@ function App() {
 
         <Route element={<ProtectedRoute allowedRoles={allRoles}><AppLayout /></ProtectedRoute>}>
           <Route element={<ProtectedRoute allowedRoles={['user']} />}>
-            <Route path="/orders" element={<UserOrdersPage />} />
-            <Route path="/orders/new" element={<UserNewOrderPage />} />
-            <Route path="/orders/:id" element={<UserOrderDetailPage />} />
+            <Route path="/orders" element={<MyOrders />} />
+            <Route path="/orders/new" element={<NewOrder />} />
+            <Route path="/orders/history" element={<OrderHistory />} />
+            <Route path="/orders/:id" element={<OrderDetails />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={['agent']} />}>

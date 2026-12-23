@@ -6,8 +6,9 @@ import Button from '../components/Button.jsx';
 
 const navigation = {
   user: [
-    { label: 'My orders', to: '/orders' },
-    { label: 'New order', to: '/orders/new' },
+    { label: 'My Orders', to: '/orders' },
+    { label: 'New Order', to: '/orders/new' },
+    { label: 'History', to: '/orders/history' },
   ],
   agent: [
     { label: 'Deliveries', to: '/agent/deliveries' },
