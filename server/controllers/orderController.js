@@ -3,6 +3,7 @@ import Location from '../models/Location.js';
 import Order from '../models/Order.js';
 import StatusLog from '../models/StatusLog.js';
 import User from '../models/User.js';
+import { getIO } from '../sockets/index.js';
 import logStatus from '../utils/logStatus.js';
 import { ORDER_STATUS_TRANSITIONS } from '../utils/orderStatus.js';
 
@@ -35,6 +36,41 @@ const orderPopulate = [
   { path: 'customer', select: 'name email phone' },
   { path: 'agent', select: 'name phone' },
 ];
+
+const statusMessages = {
+  ASSIGNED: 'has been assigned to a delivery agent',
+  PICKED_UP: 'has been picked up',
+  IN_TRANSIT: 'is in transit',
+  DELIVERED: 'has been delivered',
+  CANCELLED: 'has been cancelled',
+};
+
+function emitSafely(rooms, event, payload) {
+  try {
+    let target = getIO();
+    for (const room of rooms) target = target.to(room);
+    target.emit(event, payload);
+  } catch {
+    console.error('Socket event emission failed');
+  }
+}
+
+function emitOrderStatus(order, status) {
+  const orderId = order._id.toString();
+  const timestamp = new Date().toISOString();
+  emitSafely(['order:' + orderId, 'admins'], 'order:status', {
+    orderId,
+    orderCode: order.orderId,
+    status,
+    timestamp,
+  });
+  emitSafely([`user:${order.customer}`], 'notification', {
+    type: 'order_status',
+    message: `Your order ${order.orderId} ${statusMessages[status]}`,
+    orderId,
+    timestamp,
+  });
+}
 
 function validId(id) {
   return /^[a-f\d]{24}$/i.test(id);
@@ -80,6 +116,14 @@ export async function createOrder(req, res, next) {
       status: 'PLACED',
     });
     await logStatus({ order: order._id, status: 'PLACED', changedBy: req.user._id });
+    const timestamp = new Date().toISOString();
+    emitSafely(['admins'], 'order:new', {
+      orderId: order._id.toString(),
+      orderCode: order.orderId,
+      customerId: req.user.id,
+      status: order.status,
+      timestamp,
+    });
 
     return res.status(201).json({
       success: true,
@@ -186,6 +230,13 @@ export async function assignOrder(req, res, next) {
     order.status = 'ASSIGNED';
     await order.save();
     await logStatus({ order: order._id, status: 'ASSIGNED', changedBy: req.user._id });
+    emitOrderStatus(order, 'ASSIGNED');
+    emitSafely([`user:${agent.id}`], 'notification', {
+      type: 'order_assigned',
+      message: `Order ${order.orderId} has been assigned to you`,
+      orderId: order._id.toString(),
+      timestamp: new Date().toISOString(),
+    });
 
     return res.json({
       success: true,
@@ -228,6 +279,7 @@ export async function updateOrderStatus(req, res, next) {
     if (status === 'DELIVERED') order.deliveredAt = new Date();
     await order.save();
     await logStatus({ order: order._id, status, changedBy: req.user._id, note });
+    emitOrderStatus(order, status);
 
     return res.json({
       success: true,
@@ -273,6 +325,7 @@ export async function cancelOrder(req, res, next) {
       changedBy: req.user._id,
       note: parsed.data.reason,
     });
+    emitOrderStatus(order, 'CANCELLED');
 
     return res.json({
       success: true,

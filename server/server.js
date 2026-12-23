@@ -1,5 +1,6 @@
 
 import express from "express";
+import { createServer } from "node:http";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
 import cors from "cors";
@@ -8,11 +9,15 @@ import { rateLimit } from "express-rate-limit";
 import authRoutes from "./routes/authRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
+import { initSocket } from "./sockets/index.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 
 dotenv.config();
 
 const app = express();
+const httpServer = createServer(app);
+
+initSocket(httpServer);
 
 app.use(helmet());
 app.use(express.json());
@@ -52,7 +57,7 @@ const startServer = async () => {
 
     console.log("MongoDB connected successfully!");
 
-    app.listen(PORT, () => {
+    httpServer.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
     });
   } catch (error) {
