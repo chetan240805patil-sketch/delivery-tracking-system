@@ -14,10 +14,10 @@ const navigation = {
     { label: 'My Deliveries', to: '/agent/deliveries' },
   ],
   admin: [
-    { label: 'Overview', to: '/admin' },
+    { label: 'Dashboard', to: '/admin' },
     { label: 'Orders', to: '/admin/orders' },
     { label: 'Users', to: '/admin/users' },
-    { label: 'Live tracking', to: '/admin/live' },
+    { label: 'Live Monitor', to: '/admin/live' },
     { label: 'Reports', to: '/admin/reports' },
   ],
 };

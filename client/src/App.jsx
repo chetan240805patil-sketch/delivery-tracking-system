@@ -5,11 +5,12 @@ import AppLayout from './layouts/AppLayout.jsx';
 import LoginPage from './pages/auth/LoginPage.jsx';
 import RegisterPage from './pages/auth/RegisterPage.jsx';
 import AccessDeniedPage from './pages/AccessDeniedPage.jsx';
-import AdminHomePage from './pages/admin/AdminHomePage.jsx';
-import AdminLivePage from './pages/admin/AdminLivePage.jsx';
-import AdminOrdersPage from './pages/admin/AdminOrdersPage.jsx';
-import AdminReportsPage from './pages/admin/AdminReportsPage.jsx';
-import AdminUsersPage from './pages/admin/AdminUsersPage.jsx';
+import AdminDashboard from './pages/admin/Dashboard.jsx';
+import AdminLiveMonitor from './pages/admin/LiveMonitor.jsx';
+import AdminOrderDetails from './pages/admin/OrderDetailsAdmin.jsx';
+import AdminOrders from './pages/admin/Orders.jsx';
+import AdminReports from './pages/admin/Reports.jsx';
+import AdminUsers from './pages/admin/Users.jsx';
 import Deliveries from './pages/agent/Deliveries.jsx';
 import DeliveryDetails from './pages/agent/DeliveryDetails.jsx';
 import NewOrder from './pages/user/NewOrder.jsx';
@@ -55,11 +56,12 @@ function App() {
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
-            <Route path="/admin" element={<AdminHomePage />} />
-            <Route path="/admin/orders" element={<AdminOrdersPage />} />
-            <Route path="/admin/users" element={<AdminUsersPage />} />
-            <Route path="/admin/live" element={<AdminLivePage />} />
-            <Route path="/admin/reports" element={<AdminReportsPage />} />
+            <Route path="/admin" element={<AdminDashboard />} />
+            <Route path="/admin/orders" element={<AdminOrders />} />
+            <Route path="/admin/orders/:id" element={<AdminOrderDetails />} />
+            <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/admin/live" element={<AdminLiveMonitor />} />
+            <Route path="/admin/reports" element={<AdminReports />} />
           </Route>
 
           <Route path="/access-denied" element={<AccessDeniedPage />} />
