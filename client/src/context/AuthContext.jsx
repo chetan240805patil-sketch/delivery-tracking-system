@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api/axios.js';
 import { clearStoredAuth, getStoredToken, storeAuth, storeUser } from '../utils/authStorage.js';
 import { getHomePath } from '../utils/routes.js';
+import { clearLocationSharingPreferences } from '../utils/locationSharingStorage.js';
 import { AuthContext } from './authContext.js';
 
 export function AuthProvider({ children }) {
@@ -66,6 +67,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     clearStoredAuth();
+    clearLocationSharingPreferences();
     setUser(null);
     setToken(null);
     navigate('/login', { replace: true });

@@ -10,8 +10,8 @@ import AdminLivePage from './pages/admin/AdminLivePage.jsx';
 import AdminOrdersPage from './pages/admin/AdminOrdersPage.jsx';
 import AdminReportsPage from './pages/admin/AdminReportsPage.jsx';
 import AdminUsersPage from './pages/admin/AdminUsersPage.jsx';
-import AgentDeliveriesPage from './pages/agent/AgentDeliveriesPage.jsx';
-import AgentDeliveryDetailPage from './pages/agent/AgentDeliveryDetailPage.jsx';
+import Deliveries from './pages/agent/Deliveries.jsx';
+import DeliveryDetails from './pages/agent/DeliveryDetails.jsx';
 import NewOrder from './pages/user/NewOrder.jsx';
 import OrderDetails from './pages/user/OrderDetails.jsx';
 import OrderHistory from './pages/user/OrderHistory.jsx';
@@ -50,8 +50,8 @@ function App() {
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={['agent']} />}>
-            <Route path="/agent/deliveries" element={<AgentDeliveriesPage />} />
-            <Route path="/agent/deliveries/:id" element={<AgentDeliveryDetailPage />} />
+            <Route path="/agent/deliveries" element={<Deliveries />} />
+            <Route path="/agent/deliveries/:id" element={<DeliveryDetails />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRoles={['admin']} />}>

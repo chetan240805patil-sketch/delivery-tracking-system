@@ -10,6 +10,7 @@ import authRoutes from "./routes/authRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
+import agentRoutes from "./routes/agentRoutes.js";
 import { initSocket } from "./sockets/index.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 
@@ -44,6 +45,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/reports", reportRoutes);
+app.use("/api/agents", agentRoutes);
 app.use(notFound);
 app.use(errorHandler);
 

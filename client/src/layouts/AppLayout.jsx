@@ -11,7 +11,7 @@ const navigation = {
     { label: 'History', to: '/orders/history' },
   ],
   agent: [
-    { label: 'Deliveries', to: '/agent/deliveries' },
+    { label: 'My Deliveries', to: '/agent/deliveries' },
   ],
   admin: [
     { label: 'Overview', to: '/admin' },
