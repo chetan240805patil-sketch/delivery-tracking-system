@@ -32,6 +32,10 @@ const assignSchema = z.object({
   agentId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid agent ID'),
 });
 
+const ratingSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+});
+
 const orderPopulate = [
   { path: 'customer', select: 'name email phone' },
   { path: 'agent', select: 'name phone' },
@@ -228,6 +232,7 @@ export async function assignOrder(req, res, next) {
 
     order.agent = agent._id;
     order.status = 'ASSIGNED';
+    order.estimatedDelivery = new Date(Date.now() + 60 * 60 * 1000);
     await order.save();
     await logStatus({ order: order._id, status: 'ASSIGNED', changedBy: req.user._id });
     emitOrderStatus(order, 'ASSIGNED');
@@ -355,6 +360,55 @@ export async function getOrderHistory(req, res, next) {
       message: 'Order history retrieved',
       history,
       locations: newestLocations.reverse(),
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+// Customers may rate their own delivered orders once.
+export async function rateOrder(req, res, next) {
+  try {
+    if (!validId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid order ID' });
+    }
+    const parsed = ratingSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, message: validationMessage(parsed.error) });
+    }
+
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+    if (order.customer.toString() !== req.user.id) {
+      return res.status(400).json({ success: false, message: 'You may rate only your own orders' });
+    }
+    if (order.status !== 'DELIVERED') {
+      return res.status(400).json({ success: false, message: 'Only delivered orders can be rated' });
+    }
+    if (order.rating !== undefined && order.rating !== null) {
+      return res.status(400).json({ success: false, message: 'Order has already been rated' });
+    }
+
+    const updatedOrder = await Order.findOneAndUpdate(
+      {
+        _id: order._id,
+        customer: req.user._id,
+        status: 'DELIVERED',
+        rating: null,
+      },
+      { $set: { rating: parsed.data.rating } },
+      { new: true, runValidators: true },
+    );
+    if (!updatedOrder) {
+      return res.status(400).json({ success: false, message: 'Order has already been rated' });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Order rated',
+      order: updatedOrder,
     });
   } catch (error) {
     return next(error);

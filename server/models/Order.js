@@ -76,6 +76,8 @@ const orderSchema = new mongoose.Schema(
 orderSchema.index({ status: 1 });
 orderSchema.index({ customer: 1 });
 orderSchema.index({ agent: 1 });
+orderSchema.index({ placedAt: 1 });
+orderSchema.index({ deliveredAt: 1 });
 
 orderSchema.pre('save', async function assignOrderId() {
   if (!this.isNew || this.orderId) {

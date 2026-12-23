@@ -9,6 +9,7 @@ import { rateLimit } from "express-rate-limit";
 import authRoutes from "./routes/authRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
+import reportRoutes from "./routes/reportRoutes.js";
 import { initSocket } from "./sockets/index.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 
@@ -42,6 +43,7 @@ app.get("/api/health", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/reports", reportRoutes);
 app.use(notFound);
 app.use(errorHandler);
 

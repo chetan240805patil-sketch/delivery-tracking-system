@@ -7,6 +7,7 @@ import {
   getOrderById,
   getOrderHistory,
   getOrders,
+  rateOrder,
   updateOrderStatus,
 } from '../controllers/orderController.js';
 
@@ -20,5 +21,6 @@ router.get('/:id', getOrderById);
 router.patch('/:id/assign', authorize('admin'), assignOrder);
 router.patch('/:id/status', authorize('agent', 'admin'), updateOrderStatus);
 router.patch('/:id/cancel', authorize('user', 'admin'), cancelOrder);
+router.patch('/:id/rate', authorize('user'), rateOrder);
 
 export default router;
