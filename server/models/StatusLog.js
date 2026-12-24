@@ -23,6 +23,8 @@ const statusLogSchema = new mongoose.Schema({
   },
 });
 
+statusLogSchema.index({ order: 1, timestamp: 1 });
+
 const StatusLog = mongoose.models.StatusLog || mongoose.model('StatusLog', statusLogSchema);
 
 export default StatusLog;

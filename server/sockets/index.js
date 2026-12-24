@@ -7,11 +7,12 @@ import socketAuth from './socketAuth.js';
 
 const activeLocationStatuses = ['PICKED_UP', 'IN_TRANSIT'];
 const persistedLocationAt = new Map();
+const orderPayloadSchema = z.object({ orderId: z.string().regex(/^[a-f\d]{24}$/i) }).strict();
 const locationSchema = z.object({
   orderId: z.string().regex(/^[a-f\d]{24}$/i),
   lat: z.number().finite().min(-90).max(90),
   lng: z.number().finite().min(-180).max(180),
-});
+}).strict();
 
 let io;
 
@@ -19,28 +20,49 @@ function acknowledge(callback, response) {
   if (typeof callback === 'function') callback(response);
 }
 
-function isValidOrderId(orderId) {
-  return typeof orderId === 'string' && /^[a-f\d]{24}$/i.test(orderId);
-}
-
-export function initSocket(httpServer) {
+export function initSocket(httpServer, allowedOrigins = process.env.CLIENT_URL.split(',').map((origin) => origin.trim())) {
   io = new Server(httpServer, {
+    maxHttpBufferSize: 10 * 1024,
     cors: {
-      origin: process.env.CLIENT_URL,
+      origin: allowedOrigins,
     },
   });
   io.use(socketAuth);
 
   io.on('connection', (socket) => {
     const user = socket.data.user;
+    socket.data.eventWindowStartedAt = Date.now();
+    socket.data.eventCount = 0;
+    socket.use(async (event, next) => {
+      const now = Date.now();
+      if (now - socket.data.eventWindowStartedAt >= 10_000) {
+        socket.data.eventWindowStartedAt = now;
+        socket.data.eventCount = 0;
+      }
+      socket.data.eventCount += 1;
+      if (socket.data.eventCount > 30) return next(new Error('Event rate limit exceeded'));
+
+      try {
+        const activeUser = await User.findById(user._id).select('isActive');
+        if (!activeUser?.isActive) {
+          socket.disconnect(true);
+          return next(new Error('Authentication error'));
+        }
+        return next();
+      } catch {
+        socket.disconnect(true);
+        return next(new Error('Authentication error'));
+      }
+    });
     socket.join(`user:${user.id}`);
     if (user.role === 'admin') socket.join('admins');
 
     socket.on('order:join', async (payload, callback) => {
-      const orderId = payload?.orderId;
-      if (!isValidOrderId(orderId)) {
+      const parsed = orderPayloadSchema.safeParse(payload);
+      if (!parsed.success) {
         return acknowledge(callback, { success: false, message: 'Invalid order ID' });
       }
+      const orderId = parsed.data.orderId;
 
       try {
         const order = await Order.findById(orderId).select('customer agent');
@@ -62,10 +84,11 @@ export function initSocket(httpServer) {
     });
 
     socket.on('order:leave', (payload, callback) => {
-      const orderId = payload?.orderId;
-      if (!isValidOrderId(orderId)) {
+      const parsed = orderPayloadSchema.safeParse(payload);
+      if (!parsed.success) {
         return acknowledge(callback, { success: false, message: 'Invalid order ID' });
       }
+      const orderId = parsed.data.orderId;
 
       socket.leave(`order:${orderId.toLowerCase()}`);
       return acknowledge(callback, { success: true, message: 'Left order room' });
@@ -91,7 +114,9 @@ export function initSocket(httpServer) {
 
         const now = Date.now();
         const previousSocketUpdate = socket.data.lastLocationUpdateAt || 0;
-        if (now - previousSocketUpdate < 3000) return;
+        if (now - previousSocketUpdate < 3000) {
+          return acknowledge(callback, { success: false, message: 'Location update rate limit exceeded' });
+        }
         socket.data.lastLocationUpdateAt = now;
 
         const previousOrderSave = persistedLocationAt.get(orderId) || 0;
@@ -140,9 +165,6 @@ export function initSocket(httpServer) {
       }
     });
 
-    socket.on('disconnect', () => {
-      if (user.role === 'agent') console.log('Agent socket disconnected');
-    });
   });
 
   return io;

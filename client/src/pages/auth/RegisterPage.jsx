@@ -28,12 +28,15 @@ function RegisterPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (loading) return;
     const nextErrors = {};
     if (!values.name.trim()) nextErrors.name = 'Name is required.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
       nextErrors.email = 'Enter a valid email address.';
     }
-    if (values.password.length < 6) nextErrors.password = 'Use at least 6 characters.';
+    if (values.password.length < 8 || !/[A-Za-z]/.test(values.password) || !/[0-9]/.test(values.password)) {
+      nextErrors.password = 'Use at least 8 characters, including a letter and a number.';
+    }
     if (values.confirmPassword !== values.password) nextErrors.confirmPassword = 'Passwords do not match.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -95,7 +98,7 @@ function RegisterPage() {
           label="Password"
           type="password"
           autoComplete="new-password"
-          placeholder="At least 6 characters"
+          placeholder="At least 8 characters, with a letter and number"
           value={values.password}
           onChange={updateField}
           error={errors.password}

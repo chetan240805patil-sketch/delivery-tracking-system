@@ -1,5 +1,8 @@
+import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import generateToken from '../utils/generateToken.js';
+
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('not-a-real-user-password', 10);
 
 function authResponse(user) {
   return {
@@ -46,13 +49,10 @@ export async function login(req, res, next) {
   try {
     const { email, password } = req.body;
     const user = await User.findOne({ email }).select('+password');
+    const passwordMatches = await bcrypt.compare(password, user?.password || DUMMY_PASSWORD_HASH);
 
-    if (!user || !(await user.matchPassword(password))) {
+    if (!user || !passwordMatches || !user.isActive) {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
-    }
-
-    if (!user.isActive) {
-      return res.status(403).json({ success: false, message: 'Account is disabled' });
     }
 
     return res.json(authResponse(user));

@@ -55,6 +55,7 @@ function OrderDetails() {
 
   async function cancelOrder(event) {
     event.preventDefault();
+    if (cancelLoading) return;
     setCancelLoading(true);
     try {
       const payload = {};
@@ -72,7 +73,7 @@ function OrderDetails() {
   }
 
   async function submitRating() {
-    if (!selectedRating) return;
+    if (!selectedRating || ratingLoading) return;
     setRatingLoading(true);
     try {
       await api.patch(`/api/orders/${id}/rate`, { rating: selectedRating });

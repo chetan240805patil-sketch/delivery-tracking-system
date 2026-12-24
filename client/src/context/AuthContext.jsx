@@ -68,6 +68,7 @@ export function AuthProvider({ children }) {
   const logout = useCallback(() => {
     clearStoredAuth();
     clearLocationSharingPreferences();
+    window.dispatchEvent(new Event('auth:logout'));
     setUser(null);
     setToken(null);
     navigate('/login', { replace: true });

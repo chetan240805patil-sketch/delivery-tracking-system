@@ -26,6 +26,7 @@ const locationSchema = new mongoose.Schema({
 });
 
 locationSchema.index({ timestamp: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 });
+locationSchema.index({ order: 1, timestamp: 1 });
 
 const Location = mongoose.models.Location || mongoose.model('Location', locationSchema);
 

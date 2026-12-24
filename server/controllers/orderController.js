@@ -146,7 +146,7 @@ export async function getOrders(req, res, next) {
       status: z.enum(['PLACED', 'ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED']).optional(),
       page: z.coerce.number().int().positive().default(1),
       limit: z.coerce.number().int().positive().max(50).default(10),
-      search: z.string().trim().optional(),
+      search: z.string().trim().max(100).optional(),
     });
     const parsed = querySchema.safeParse(req.query);
     if (!parsed.success) {
@@ -212,11 +212,11 @@ export async function assignOrder(req, res, next) {
       return res.status(400).json({ success: false, message: validationMessage(parsed.error) });
     }
 
-    const order = await Order.findById(req.params.id);
-    if (!order) {
+    const existingOrder = await Order.findById(req.params.id);
+    if (!existingOrder) {
       return res.status(404).json({ success: false, message: 'Order not found' });
     }
-    if (order.status !== 'PLACED') {
+    if (existingOrder.status !== 'PLACED' || existingOrder.agent) {
       return res.status(400).json({ success: false, message: 'Only PLACED orders can be assigned' });
     }
 
@@ -230,10 +230,20 @@ export async function assignOrder(req, res, next) {
       return res.status(400).json({ success: false, message: 'Agent must be active and available' });
     }
 
-    order.agent = agent._id;
-    order.status = 'ASSIGNED';
-    order.estimatedDelivery = new Date(Date.now() + 60 * 60 * 1000);
-    await order.save();
+    const order = await Order.findOneAndUpdate(
+      { _id: req.params.id, status: 'PLACED', agent: null },
+      {
+        $set: {
+          agent: agent._id,
+          status: 'ASSIGNED',
+          estimatedDelivery: new Date(Date.now() + 60 * 60 * 1000),
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!order) {
+      return res.status(409).json({ success: false, message: 'Order has already been assigned or changed' });
+    }
     await logStatus({ order: order._id, status: 'ASSIGNED', changedBy: req.user._id });
     emitOrderStatus(order, 'ASSIGNED');
     emitSafely([`user:${agent.id}`], 'notification', {
@@ -280,16 +290,25 @@ export async function updateOrderStatus(req, res, next) {
       });
     }
 
-    order.status = status;
-    if (status === 'DELIVERED') order.deliveredAt = new Date();
-    await order.save();
-    await logStatus({ order: order._id, status, changedBy: req.user._id, note });
-    emitOrderStatus(order, status);
+    const filter = { _id: order._id, status: order.status };
+    if (req.user.role === 'agent') filter.agent = req.user._id;
+    const changes = { status };
+    if (status === 'DELIVERED') changes.deliveredAt = new Date();
+    const updatedOrder = await Order.findOneAndUpdate(
+      filter,
+      { $set: changes },
+      { new: true, runValidators: true },
+    );
+    if (!updatedOrder) {
+      return res.status(409).json({ success: false, message: 'Order status has already changed' });
+    }
+    await logStatus({ order: updatedOrder._id, status, changedBy: req.user._id, note });
+    emitOrderStatus(updatedOrder, status);
 
     return res.json({
       success: true,
       message: 'Order status updated',
-      order: await Order.findById(order._id).populate(orderPopulate),
+      order: await Order.findById(updatedOrder._id).populate(orderPopulate),
     });
   } catch (error) {
     return next(error);
@@ -322,20 +341,29 @@ export async function cancelOrder(req, res, next) {
       return res.status(400).json({ success: false, message: `Order in ${order.status} status cannot be cancelled` });
     }
 
-    order.status = 'CANCELLED';
-    await order.save();
+    const filter = { _id: order._id, status: order.status };
+    if (req.user.role === 'user') filter.customer = req.user._id;
+    else filter.status = { $eq: order.status, $nin: ['DELIVERED', 'CANCELLED'] };
+    const cancelledOrder = await Order.findOneAndUpdate(
+      filter,
+      { $set: { status: 'CANCELLED' } },
+      { new: true, runValidators: true },
+    );
+    if (!cancelledOrder) {
+      return res.status(409).json({ success: false, message: 'Order status has already changed' });
+    }
     await logStatus({
-      order: order._id,
+      order: cancelledOrder._id,
       status: 'CANCELLED',
       changedBy: req.user._id,
       note: parsed.data.reason,
     });
-    emitOrderStatus(order, 'CANCELLED');
+    emitOrderStatus(cancelledOrder, 'CANCELLED');
 
     return res.json({
       success: true,
       message: 'Order cancelled',
-      order: await Order.findById(order._id).populate(orderPopulate),
+      order: await Order.findById(cancelledOrder._id).populate(orderPopulate),
     });
   } catch (error) {
     return next(error);

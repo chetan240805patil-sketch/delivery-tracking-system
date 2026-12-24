@@ -25,6 +25,16 @@ export function ToastProvider({ children }) {
     timers.current.clear();
   }, []);
 
+  useEffect(() => {
+    const onSessionExpired = () => showToast('Session expired, please log in again', 'error');
+    window.addEventListener('app:session-expired', onSessionExpired);
+    if (window.sessionStorage.getItem('delivery-tracking.session-expired') === 'true') {
+      window.sessionStorage.removeItem('delivery-tracking.session-expired');
+      onSessionExpired();
+    }
+    return () => window.removeEventListener('app:session-expired', onSessionExpired);
+  }, [showToast]);
+
   return (
     <ToastContext.Provider value={{ toasts, showToast, removeToast }}>
       {children}

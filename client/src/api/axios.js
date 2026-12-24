@@ -23,10 +23,15 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const isPublicAuthRequest = /\/api\/auth\/(login|register)\/?$/i.test(error.config?.url || '');
+    if (error.response?.status === 401 && error.config?.headers?.Authorization && !isPublicAuthRequest) {
       clearStoredAuth();
+      window.dispatchEvent(new Event('auth:logout'));
       if (window.location.pathname !== '/login') {
+        window.sessionStorage.setItem('delivery-tracking.session-expired', 'true');
         window.location.replace('/login');
+      } else {
+        window.dispatchEvent(new Event('app:session-expired'));
       }
     }
     return Promise.reject(error);

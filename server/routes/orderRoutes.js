@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authorize, protect } from '../middleware/auth.js';
+import { validateObjectIdParam } from '../middleware/inputSafety.js';
 import {
   assignOrder,
   cancelOrder,
@@ -12,6 +13,7 @@ import {
 } from '../controllers/orderController.js';
 
 const router = Router();
+router.param('id', validateObjectIdParam);
 
 router.use(protect);
 router.post('/', authorize('user'), createOrder);

@@ -22,6 +22,7 @@ function LoginPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (loading) return;
     const nextErrors = {};
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
       nextErrors.email = 'Enter a valid email address.';

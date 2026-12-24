@@ -8,7 +8,7 @@ export default async function socketAuth(socket, next) {
   }
 
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     if (!payload || typeof payload !== 'object' || !payload.id) {
       return next(new Error('Authentication error'));
     }

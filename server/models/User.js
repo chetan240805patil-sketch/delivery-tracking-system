@@ -58,6 +58,8 @@ userSchema.pre('save', async function hashModifiedPassword() {
   }
 });
 
+userSchema.index({ role: 1 });
+
 userSchema.methods.matchPassword = function matchPassword(entered) {
   return bcrypt.compare(entered, this.password);
 };

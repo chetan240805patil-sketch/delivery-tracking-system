@@ -21,6 +21,11 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
+:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 3px;
+}
+
 ::selection {
   color: #eff6ff;
   background: #2563eb;

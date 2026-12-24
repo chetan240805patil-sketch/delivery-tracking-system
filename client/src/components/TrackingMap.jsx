@@ -1,5 +1,5 @@
 // Live map with draggable-time animation, route trail, and follow controls.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   MapContainer,
@@ -245,4 +245,4 @@ function TrackingMap({ pickup, drop, agentPosition, trail = [], status }) {
   );
 }
 
-export default TrackingMap;
+export default memo(TrackingMap);

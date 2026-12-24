@@ -11,7 +11,7 @@ export function SocketProvider({ children }) {
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    if (!token || !user) {
+    if (!token || !user || !import.meta.env.VITE_SOCKET_URL) {
       setSocket(null);
       setConnected(false);
       return undefined;
@@ -26,8 +26,11 @@ export function SocketProvider({ children }) {
     connection.on('notification', (notification) => {
       showToast(notification?.message || 'You have a new notification', 'info');
     });
+    const disconnectOnLogout = () => connection.disconnect();
+    window.addEventListener('auth:logout', disconnectOnLogout);
 
     return () => {
+      window.removeEventListener('auth:logout', disconnectOnLogout);
       connection.disconnect();
       setSocket(null);
       setConnected(false);

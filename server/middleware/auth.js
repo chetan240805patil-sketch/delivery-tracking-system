@@ -9,7 +9,7 @@ export async function protect(req, res, next) {
   }
 
   try {
-    const payload = jwt.verify(match[1], process.env.JWT_SECRET);
+    const payload = jwt.verify(match[1], process.env.JWT_SECRET, { algorithms: ['HS256'] });
 
     if (!payload || typeof payload !== 'object' || !payload.id) {
       return res.status(401).json({ success: false, message: 'Not authorized' });
